@@ -1570,16 +1570,31 @@ function statsLine(t) {
       if (e.key === 'Enter') { e.preventDefault(); commitText(t); nextField(el, textField(t)); }
       else if (e.key === 'Escape') cancelText(t);
     } else if (t.closest('.de')) {
-      if (e.key === 'Enter') { e.preventDefault(); commitDur(el, true); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (t.matches('.dh') && !t.value && !$('.dm', el).value) { $('.dm', el).focus(); return; } // nothing in the hours: on to the minutes
+        commitDur(el, true);
+      }
       else if (e.key === 'Escape') cancelDur(el);
+      else arrowAcross(e, t, '.dh', '.dm');
     } else if (t.closest('.se, .ee')) {
       const k = t.closest('.ee') ? 'end' : 'start', c = TE[k];
       if (e.key === 'Enter') { e.preventDefault(); if (k === 'end') { commitEnd(el); focusEnd(el); } else commitStart(el); }
       else if (e.key === 'Escape') { closeTime(el, k); if (k === 'end') focusEnd(el); }
       else if (/^[ap]$/i.test(e.key)) { e.preventDefault(); setAp(el, k, e.key.toLowerCase() === 'a' ? 'AM' : 'PM'); }
       else if (e.key === ':' && t.matches(c.h)) { e.preventDefault(); $(c.n, el).focus(); $(c.n, el).select(); }
+      else arrowAcross(e, t, c.h, c.n);
     }
   });
+  /** Right at the end of the hours goes to the minutes, left at the start of the minutes goes back. Elsewhere the arrows move the caret. */
+  function arrowAcross(e, t, hSel, nSel) {
+    if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = e.key === 'ArrowRight' && t.matches(hSel) && t.selectionEnd === t.value.length ? $(nSel, t.closest('.row'))
+      : e.key === 'ArrowLeft' && t.matches(nSel) && t.selectionStart === 0 ? $(hSel, t.closest('.row')) : null;
+    if (!to) return;
+    e.preventDefault();
+    to.focus(); to.select();
+  }
 
   list.addEventListener('change', (e) => {
     if (e.target.matches('.ddi')) patch(e.target.closest('.row').dataset.id, { due: validDue(e.target.value) });

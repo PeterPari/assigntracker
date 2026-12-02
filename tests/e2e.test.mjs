@@ -121,7 +121,13 @@ test('Enter walks name -> shown columns -> duration, then starts the next assign
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     assert.deepEqual(await active(), [1, 'dh'], 'optional fields can be passed with Enter');
-    await page.keyboard.press('Enter'); // no duration yet: it is still needed
+    await page.keyboard.press('Enter'); // no hours: on to the minutes
+    assert.deepEqual(await active(), [1, 'dm']);
+    await page.keyboard.press('Enter'); // no minutes either: the duration is still needed
+    assert.deepEqual(await active(), [1, 'dh']);
+    await page.keyboard.press('ArrowRight'); // right at the end of the hours -> minutes
+    assert.deepEqual(await active(), [1, 'dm']);
+    await page.keyboard.press('ArrowLeft'); // left at the start of the minutes -> hours
     assert.deepEqual(await active(), [1, 'dh']);
     await page.keyboard.type('2');
     await page.keyboard.press('Enter');
@@ -375,6 +381,26 @@ test('start editor: AM/PM toggle, 24-hour entry, Esc cancels, clearing removes t
     await page.keyboard.press('Enter');
     assert.deepEqual(await sv(), ['']);
     assert.deepEqual(await rowsText(page, '.ev'), ['']);
+  });
+});
+
+test('start editor: arrows move between hour and minute only at the edges', async () => {
+  await withPage({ initial: doc([R('a', 'a', 30, { start: H(9) })], { times: true }) }, async (page) => {
+    const cls = () => page.evaluate(() => document.activeElement.className);
+    await page.click('.row .sc');
+    assert.equal(await cls(), 'sh');
+    await page.keyboard.press('ArrowRight'); // "9" is all selected: the caret is at the end
+    assert.equal(await cls(), 'sn');
+    await page.keyboard.press('ArrowRight'); // nowhere further right
+    assert.equal(await cls(), 'sn');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft'); // "00", caret at the end: two lefts reach the start, the field stays
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await cls(), 'sn');
+    await page.keyboard.press('ArrowLeft'); // at the start: back to the hour
+    assert.equal(await cls(), 'sh');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await rowsText(page, '.sv'), ['9:00 AM'], 'nothing changed');
   });
 });
 
