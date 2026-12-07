@@ -229,6 +229,20 @@ Things to know:
 - Installing does not remove the password: the installed app asks for it like the browser did, and it needs a connection, since the list lives on the server. There is no service worker, because Chrome and Edge do not need one to install and a cached copy of the page would only go stale after a deploy. A Safari Dock app does not share its login with Safari, so expect to be asked for the password when you first open it; after that the session cookie keeps it signed in.
 - To change the picture, edit `scripts/make-icons.mjs`, run `npm run icons` (it needs Playwright's Chromium, like the tests) and commit the PNGs: the Netlify build does not download a browser, so it cannot draw them. `*.png` is git-ignored except under `public/`.
 
+## Install as an app (Windows)
+
+`desktop/` is a Windows app (Electron) that opens the Netlify site in its own window, with the green-check icon in the Start menu, on the desktop and in the taskbar.
+
+- **Install**: download `AssignmentTracker-Setup-<version>.exe` from the repository's [Releases](https://github.com/PeterPari/assigntracker/releases) and run it. It installs for the current user only (no admin) and starts the app. The installer is not code-signed, so the first time Windows SmartScreen says "Windows protected your PC": More info, Run anyway.
+- **Sign in**: the app shows the site's password form. The session cookie is kept in the app's own profile, so it stays signed in.
+- **Same list as the website**: the app *is* the website, so it reads and writes the same Netlify Database. Like a browser tab, it reads the list when it opens; the reload icon (or F5, Ctrl+R) reads it again.
+- **Updates**: every deploy of the site reaches the app on its next load. The app itself checks GitHub Releases on launch, downloads a newer version in the background and installs it when the app is closed.
+- No connection: a retry button instead of the list.
+
+To release a new version of the app: run `npm version 1.5.0 --no-git-tag-version` in `desktop/` (it sets the version in `package.json` and `package-lock.json`), commit, then push a matching tag (`git tag v1.5.0 && git push origin v1.5.0`). `.github/workflows/desktop-release.yml` builds the installer on Windows and publishes the release, with the `latest.yml` the installed apps read. A change to the site alone needs no new app release.
+
+To try it or build it locally: `cd desktop`, `npm install`, then `npm start` (run it) or `npm run dist` (installer in `desktop/dist/`).
+
 ## Deploy on Netlify
 
 `index.html` is an Artifact fragment (no `<html>`, no `<head>`) and its list lives in the Artifact runtime's database. For Netlify, `index.html` stays as it is and the build adds what is missing:
