@@ -25,14 +25,25 @@ svg{width:26px;height:26px}
 // Title bar: Windows' own minimize / maximize / close buttons, drawn over a strip in the page's background color.
 // The strip is added to every page the window shows (the tracker, the password form, the offline page): it drags the
 // window, a double-click maximizes it, and the page is pushed down below it.
+// The Windows buttons do not zoom with the page, so --tb holds the bar's height in page pixels (BAR ÷ zoom) and the
+// strip stays exactly as tall as the buttons at any zoom.
 const BAR = 32;
 const BAR_CSS = `
-html { padding-top: ${BAR}px !important; box-sizing: border-box; }
-body { min-height: calc(100vh - ${BAR}px) !important; }
-.hd { top: ${BAR}px !important; }
-#__tb { position: fixed; top: 0; left: 0; right: 0; height: ${BAR}px; z-index: 2147483647; background: ${BG};
-  display: flex; align-items: center; padding-left: 10px; -webkit-app-region: drag; user-select: none; }
-#__tb svg { width: 16px; height: 16px; display: block; }`;
+html { padding-top: var(--tb, ${BAR}px) !important; box-sizing: border-box; }
+body { min-height: calc(100vh - var(--tb, ${BAR}px)) !important; }
+.hd { top: var(--tb, ${BAR}px) !important; }
+#__tb { position: fixed; top: 0; left: 0; right: 0; height: var(--tb, ${BAR}px); z-index: 2147483647; background: ${BG};
+  display: flex; align-items: center; padding-left: calc(var(--tb, ${BAR}px) * 0.31); -webkit-app-region: drag; user-select: none; }
+#__tb svg { width: calc(var(--tb, ${BAR}px) / 2); height: calc(var(--tb, ${BAR}px) / 2); display: block; }`;
+
+// Ctrl + / Ctrl - / Ctrl 0 and Ctrl + mouse wheel zoom the page, in Chrome's steps.
+const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+function stepZoom(current, dir) {
+  const i = ZOOMS.findIndex((z) => z >= current - 0.001);
+  const at = i < 0 ? ZOOMS.length - 1 : i;
+  const exact = Math.abs(ZOOMS[at] - current) < 0.001;
+  return ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, dir > 0 ? (exact ? at + 1 : at) : at - 1))];
+}
 // Same green check as the site's favicon (scripts/build.mjs).
 const BAR_JS = `if (!document.getElementById('__tb')) {
   const d = document.createElement('div');
@@ -41,21 +52,22 @@ const BAR_JS = `if (!document.getElementById('__tb')) {
   document.documentElement.appendChild(d);
 }`;
 
-// Window size and position, remembered between launches.
+// Window size, position and zoom, remembered between launches.
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
-function loadBounds() {
+function loadState() {
   try { return JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { return { width: 1100, height: 800 }; }
 }
-function saveBounds(win) {
+function saveState(win, zoom) {
   try {
-    fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }));
+    fs.writeFileSync(stateFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized(), zoom }));
   } catch { /* not worth failing over */ }
 }
 
 let win = null;
 
 function createWindow() {
-  const saved = loadBounds();
+  const saved = loadState();
+  let zoom = ZOOMS.includes(saved.zoom) ? saved.zoom : 1;
   win = new BrowserWindow({
     x: saved.x, y: saved.y, width: saved.width, height: saved.height,
     minWidth: 360, minHeight: 480,
@@ -69,13 +81,19 @@ function createWindow() {
   });
   if (saved.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
-  win.on('close', () => saveBounds(win));
+  win.on('close', () => saveState(win, zoom));
 
   const wc = win.webContents;
+  const fitBar = () => wc.executeJavaScript(
+    `document.documentElement.style.setProperty('--tb', '${BAR / zoom}px')`).catch(() => {});
+  const setZoom = (z) => { zoom = z; wc.setZoomFactor(z); fitBar(); };
   wc.on('dom-ready', () => {
+    wc.setZoomFactor(zoom);
     wc.insertCSS(BAR_CSS).catch(() => {});
     wc.executeJavaScript(BAR_JS).catch(() => {});
+    fitBar();
   });
+  wc.on('zoom-changed', (_e, dir) => setZoom(stepZoom(zoom, dir === 'in' ? 1 : -1)));
   // Anything that leaves the site opens in the default browser.
   wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -90,12 +108,18 @@ function createWindow() {
   wc.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
     if (isMainFrame && code !== -3 && isSite(url)) wc.loadURL(OFFLINE);
   });
-  // F5 / Ctrl+R reload, since there is no menu bar to carry those shortcuts.
+  // F5 / Ctrl+R reload and Ctrl + / - / 0 zoom, since there is no menu bar to carry those shortcuts.
   wc.on('before-input-event', (e, input) => {
-    if (input.type === 'keyDown' && (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r'))) {
-      e.preventDefault();
-      wc.loadURL(SITE);
-    }
+    if (input.type !== 'keyDown') return;
+    const key = input.key.toLowerCase();
+    let act = null;
+    if (key === 'f5' || (input.control && key === 'r')) act = () => wc.loadURL(SITE);
+    else if (input.control && (key === '=' || key === '+')) act = () => setZoom(stepZoom(zoom, 1));
+    else if (input.control && (key === '-' || key === '_')) act = () => setZoom(stepZoom(zoom, -1));
+    else if (input.control && key === '0') act = () => setZoom(1);
+    if (!act) return;
+    e.preventDefault();
+    act();
   });
 
   win.loadURL(SITE);

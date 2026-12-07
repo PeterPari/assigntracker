@@ -1,7 +1,7 @@
 {
   "name": "assignment-tracker-desktop",
   "productName": "Assignment Tracker",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Windows app for the Assignment Tracker website: same list, updates itself from GitHub Releases.",
   "author": "Peter Parizhsky",
