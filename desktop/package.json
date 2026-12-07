@@ -1,7 +1,7 @@
 {
   "name": "assignment-tracker-desktop",
   "productName": "Assignment Tracker",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Windows app for the Assignment Tracker website: same list, updates itself from GitHub Releases.",
   "author": "Peter Parizhsky",
@@ -23,8 +23,16 @@
   "build": {
     "appId": "app.assigntracker.desktop",
     "productName": "Assignment Tracker",
-    "files": ["main.js", "package.json"],
-    "extraResources": [{ "from": "../public/icons/icon-512.png", "to": "icon.png" }],
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../public/icons/icon-512.png",
+        "to": "icon.png"
+      }
+    ],
     "win": {
       "target": "nsis",
       "icon": "../public/icons/icon-512.png"

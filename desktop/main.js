@@ -15,12 +15,31 @@ const isSite = (url) => { try { return new URL(url).origin === ORIGIN; } catch {
 // Shown when the site cannot be reached. Retry is a plain link back to the site.
 const OFFLINE = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8">
 <title>Assignment Tracker</title><style>
-body{margin:0;height:100vh;display:grid;place-items:center;background:${BG};color:#e7e9ee;font:15px system-ui,"Segoe UI",sans-serif}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#e7e9ee;font:15px system-ui,"Segoe UI",sans-serif}
 a{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#26774a;color:#fff}
 svg{width:26px;height:26px}
 </style></head><body><a href="${SITE}" title="Retry" aria-label="Retry">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></a></body></html>`);
+
+// Title bar: Windows' own minimize / maximize / close buttons, drawn over a strip in the page's background color.
+// The strip is added to every page the window shows (the tracker, the password form, the offline page): it drags the
+// window, a double-click maximizes it, and the page is pushed down below it.
+const BAR = 32;
+const BAR_CSS = `
+html { padding-top: ${BAR}px !important; box-sizing: border-box; }
+body { min-height: calc(100vh - ${BAR}px) !important; }
+.hd { top: ${BAR}px !important; }
+#__tb { position: fixed; top: 0; left: 0; right: 0; height: ${BAR}px; z-index: 2147483647; background: ${BG};
+  display: flex; align-items: center; padding-left: 10px; -webkit-app-region: drag; user-select: none; }
+#__tb svg { width: 16px; height: 16px; display: block; }`;
+// Same green check as the site's favicon (scripts/build.mjs).
+const BAR_JS = `if (!document.getElementById('__tb')) {
+  const d = document.createElement('div');
+  d.id = '__tb';
+  d.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="#4cc38a" stroke-width="2.5"/><path d="M11.5 16.5l3.2 3.2 6-7" fill="none" stroke="#4cc38a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  document.documentElement.appendChild(d);
+}`;
 
 // Window size and position, remembered between launches.
 const stateFile = () => path.join(app.getPath('userData'), 'window.json');
@@ -44,6 +63,8 @@ function createWindow() {
     title: 'Assignment Tracker',
     icon: app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, '..', 'public', 'icons', 'icon-512.png'),
     show: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: BG, symbolColor: '#e7e9ee', height: BAR },
     webPreferences: { partition: 'persist:tracker', contextIsolation: true, sandbox: true },
   });
   if (saved.maximized) win.maximize();
@@ -51,6 +72,10 @@ function createWindow() {
   win.on('close', () => saveBounds(win));
 
   const wc = win.webContents;
+  wc.on('dom-ready', () => {
+    wc.insertCSS(BAR_CSS).catch(() => {});
+    wc.executeJavaScript(BAR_JS).catch(() => {});
+  });
   // Anything that leaves the site opens in the default browser.
   wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
