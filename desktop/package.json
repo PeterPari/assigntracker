@@ -1,7 +1,7 @@
 {
   "name": "assignment-tracker-desktop",
   "productName": "Assignment Tracker",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "description": "Windows app for the Assignment Tracker website: same list, updates itself from GitHub Releases.",
   "author": "Peter Parizhsky",
@@ -10,8 +10,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+    "dist": "electron-builder --win --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

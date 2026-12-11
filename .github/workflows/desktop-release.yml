@@ -1,6 +1,8 @@
-# Builds the Windows app in desktop/ and publishes it as a GitHub Release when a version tag (v1.3.0, ...) is pushed.
+# Builds the Windows app in desktop/ and publishes it as a GitHub Release when a version tag (v1.4.3, ...) is pushed.
 # The installed app checks these releases on launch and updates itself (electron-updater reads latest.yml).
 # The tag must match "version" in desktop/package.json.
+# electron-builder only builds; the release is made here with gh, once. (Its own publisher raced itself and made two
+# releases per tag, splitting the files between them.)
 name: Desktop release
 
 on:
@@ -17,13 +19,22 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
-      - run: npm run release
+      - name: Check the tag matches the app version
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "${{ github.ref_name }}"
+      - run: npm run dist
+      - name: Publish the release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ github.ref_name }}"
+          gh release create "$v" --title "${v#v}" --notes "Windows app ${v#v}. Installed apps update themselves." \
+            "dist/AssignmentTracker-Setup-${v#v}.exe" "dist/AssignmentTracker-Setup-${v#v}.exe.blockmap" dist/latest.yml
